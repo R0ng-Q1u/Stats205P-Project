@@ -1,0 +1,480 @@
+---
+title: "205Proj_Coding"
+author: "Rong Qiu"
+date: "2026-06-02"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+library(BayesCTDesign)
+
+## Main simulation function
+args(historic_sim)
+args(simple_sim)
+
+## S3 methods available for BayesCTDesign objects
+methods(class = "bayes_ctd_array")
+
+## Check print / plot methods directly
+args(BayesCTDesign:::print.bayes_ctd_array)
+args(BayesCTDesign:::plot.bayes_ctd_array)
+
+## Help pages
+?print.bayes_ctd_array
+?plot.bayes_ctd_array
+?historic_sim
+?simple_sim
+```
+
+```{r}
+## ============================================================
+## Chunk 1: Load package and define common settings
+## ============================================================
+
+library(BayesCTDesign)
+
+set.seed(205)
+
+## Number of simulated trials per scenario.
+## Start with 100 for debugging.
+## Later increase to 500 if runtime is acceptable.
+trial_reps_main <- 500
+
+## Type I error level for the two-sided Bayesian test
+alpha_main <- 0.05
+
+## Power-prior discount values:
+## a0 = 0 means no historical borrowing.
+## a0 = 1 means full historical borrowing.
+a0_vals_main <- c(0, 0.25, 0.5, 0.75, 1)
+
+## Candidate sample sizes per arm
+subj_per_arm_main <- c(75, 100, 125, 150, 175)
+
+## Treatment effect values.
+## For Bernoulli outcomes in this package, effect_vals is typically a treatment/control ratio.
+## Values below 1 mean lower event probability in treatment arm than control arm.
+effect_vals_main <- c(0.7, 0.8, 0.9, 1.0)
+
+## Historical-vs-randomized control difference.
+## 1.0 means compatible historical and randomized controls.
+## Values away from 1.0 represent prior-data conflict.
+rand_control_diff_main <- c(0.8, 1.0, 1.2)
+```
+
+
+```{r}
+## ============================================================
+## Chunk 2: Generate historical Bernoulli control data
+## ============================================================
+
+## Historical control sample size
+n_hist <- 100
+
+## Historical control event probability.
+## Example: event rate is 30%.
+hist_control_rate <- 0.30
+
+set.seed(205)
+
+hist_trial_data <- genbernoullidata(
+  sample_size = n_hist,
+  prob1 = hist_control_rate,
+  odds_ratio = 1
+)
+
+## Keep only the control arm
+hist_control_data <- subset(hist_trial_data, treatment == 0)
+
+## Shift IDs to avoid overlap with future simulated randomized trials
+hist_control_data$id <- hist_control_data$id + 10000
+
+## Inspect
+head(hist_control_data)
+table(hist_control_data$y)
+mean(hist_control_data$y)
+```
+
+```{r}
+## Historical control sample size and event rate
+nrow(hist_control_data)
+table(hist_control_data$y)
+mean(hist_control_data$y)
+
+## Treatment indicator should only be 0 after subsetting
+table(hist_control_data$treatment)
+```
+
+
+```{r}
+## ============================================================
+## Chunk 3: Main historic_sim experiment
+## ============================================================
+
+set.seed(205)
+
+sim_hist <- historic_sim(
+  trial_reps = trial_reps_main,
+  outcome_type = "bernoulli",
+  
+  subj_per_arm = subj_per_arm_main,
+  a0_vals = a0_vals_main,
+  effect_vals = effect_vals_main,
+  rand_control_diff = rand_control_diff_main,
+  
+  hist_control_data = hist_control_data,
+  
+  alpha = alpha_main,
+  get_var = TRUE,
+  get_bias = TRUE,
+  get_mse = TRUE,
+  
+  seedval = 205,
+  quietly = FALSE
+)
+
+## Basic object summary
+class(sim_hist)
+dim(sim_hist)
+dimnames(sim_hist)
+```
+
+```{r}
+# Quick checks before breaking into chunks
+print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.8,
+  rand_control_diff_val = 1.0
+)
+
+## Compatible historical data, moderate effect
+print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.8,
+  rand_control_diff_val = 1.0
+)
+
+## Null effect, compatible historical data
+print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 1.0,
+  rand_control_diff_val = 1.0
+)
+
+## Stronger effect, compatible historical data
+print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.7,
+  rand_control_diff_val = 1.0
+)
+```
+
+
+```{r}
+## ============================================================
+## Chunk 4: Power table, compatible historical data, effect = 0.8
+## ============================================================
+
+power_compatible_eff08 <- print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.8,
+  rand_control_diff_val = 1.0
+)
+
+power_compatible_eff08
+```
+
+```{r}
+## ============================================================
+## Chunk 5: Power table, compatible historical data, effect = 0.7
+## ============================================================
+
+power_compatible_eff07 <- print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.7,
+  rand_control_diff_val = 1.0
+)
+
+power_compatible_eff07
+```
+
+```{r}
+## ============================================================
+## Chunk 6: Type-I-error-like check, effect = 1.0
+## ============================================================
+
+type1_compatible <- print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 1.0,
+  rand_control_diff_val = 1.0
+)
+
+type1_compatible
+```
+
+```{r}
+## ============================================================
+## Chunk 7: Power under historical-control conflict, rand_control_diff = 0.8
+## ============================================================
+
+power_conflict_low_eff08 <- print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.8,
+  rand_control_diff_val = 0.8
+)
+
+power_conflict_low_eff08
+```
+
+```{r}
+## ============================================================
+## Chunk 8: Power under historical-control conflict, rand_control_diff = 1.2
+## ============================================================
+
+power_conflict_high_eff08 <- print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "WX|YZ",
+  effect_val = 0.8,
+  rand_control_diff_val = 1.2
+)
+
+power_conflict_high_eff08
+```
+
+```{r}
+## ============================================================
+## Chunk 9: Power by control conflict and a0
+## ============================================================
+
+power_conflict_table <- print(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8
+)
+
+power_conflict_table
+```
+
+```{r}
+## ============================================================
+## Chunk 10: Bias by control conflict and a0
+## ============================================================
+
+bias_table <- print(
+  x = sim_hist,
+  measure = "bias",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8
+)
+
+bias_table
+```
+
+```{r}
+## ============================================================
+## Chunk 11: Variance by control conflict and a0
+## ============================================================
+
+var_table <- print(
+  x = sim_hist,
+  measure = "var",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8
+)
+
+var_table
+```
+
+```{r}
+## ============================================================
+## Chunk 12: MSE by control conflict and a0
+## ============================================================
+
+mse_table <- print(
+  x = sim_hist,
+  measure = "mse",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8
+)
+
+mse_table
+```
+
+```{r}
+## ============================================================
+## Chunk 13: Plot power by control conflict and a0
+## ============================================================
+
+plot(
+  x = sim_hist,
+  measure = "power",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8,
+  smooth = FALSE,
+  plot_out = TRUE
+)
+```
+
+```{r}
+## ============================================================
+## Chunk 14: Plot bias by control conflict and a0
+## ============================================================
+
+plot(
+  x = sim_hist,
+  measure = "bias",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8,
+  smooth = FALSE,
+  plot_out = TRUE
+)
+```
+
+```{r}
+## ============================================================
+## Chunk 15: Plot MSE by control conflict and a0
+## ============================================================
+
+plot(
+  x = sim_hist,
+  measure = "mse",
+  tab_type = "ZX|WY",
+  subj_per_arm_val = 150,
+  effect_val = 0.8,
+  smooth = FALSE,
+  plot_out = TRUE
+)
+```
+
+```{r}
+## ============================================================
+## Chunk 16: Save main result tables
+## ============================================================
+
+write.csv(
+  power_compatible_eff08,
+  "power_compatible_effect08.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  power_compatible_eff07,
+  "power_compatible_effect07.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  type1_compatible,
+  "type1_compatible_effect10.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  power_conflict_low_eff08,
+  "power_conflict_low_effect08.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  power_conflict_high_eff08,
+  "power_conflict_high_effect08.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  power_conflict_table,
+  "power_by_conflict_and_a0.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  bias_table,
+  "bias_by_conflict_and_a0.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  var_table,
+  "variance_by_conflict_and_a0.csv",
+  row.names = TRUE
+)
+
+write.csv(
+  mse_table,
+  "mse_by_conflict_and_a0.csv",
+  row.names = TRUE
+)
+```
+
+```{r}
+## ============================================================
+## Chunk 17: Baseline simple trial without historical data
+## ============================================================
+
+set.seed(205)
+
+sim_simple <- simple_sim(
+  trial_reps = trial_reps_main,
+  outcome_type = "bernoulli",
+  subj_per_arm = subj_per_arm_main,
+  effect_vals = effect_vals_main,
+  control_parms = hist_control_rate,
+  alpha = alpha_main,
+  get_var = TRUE,
+  get_bias = TRUE,
+  get_mse = TRUE,
+  seedval = 205,
+  quietly = FALSE
+)
+
+## Avoid naked printing: do not just type sim_simple.
+
+class(sim_simple)
+dim(sim_simple)
+names(dimnames(sim_simple))
+dimnames(sim_simple)
+
+simple_power <- print(
+  x = sim_simple,
+  measure = "power"
+)
+
+simple_power
+```
+
+```{r}
+## ============================================================
+## Chunk 18: Save baseline simple-trial results
+## ============================================================
+
+write.csv(
+  simple_power,
+  "simple_trial_power_no_historical_data.csv",
+  row.names = TRUE
+)
+```
+
